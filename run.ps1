@@ -27,6 +27,8 @@ Usage: .\run.ps1 <target>   (default: run)
   run             run the script (camera + HUD)
   serve           start the evaluation server http://localhost:8000/ (env PORT, STRESS_TOKEN)
   ros2            run as ROS2 node (`$env:ROS_MODE="both" for video)
+  robot           robot node: send images to the server (env STRESS_URL, IMAGE_TOPIC, STRESS_TOKEN; needs rclpy = Linux)
+  robot-check     check the server from this PC with the webcam (env STRESS_URL)
   paths           show data / model directories
   show-profiles   pretty-print the saved profiles
   clean           delete session outputs (log / graph / __pycache__)
@@ -49,6 +51,15 @@ switch ($task) {
     "ros2" {
         $mode = if ($env:ROS_MODE) { $env:ROS_MODE } else { "ros2" }
         & $python peroson_detect.py --output-mode $mode
+    }
+    "robot" {
+        $url = if ($env:STRESS_URL) { $env:STRESS_URL } else { "auto" }
+        $topic = if ($env:IMAGE_TOPIC) { $env:IMAGE_TOPIC } else { "/image_raw" }
+        & $python stress_robot_node.py --ros-args -p url:=$url -p image_topic:=$topic
+    }
+    "robot-check" {
+        $url = if ($env:STRESS_URL) { $env:STRESS_URL } else { "http://localhost:8000/" }
+        & $python stress_client.py $url
     }
     "paths" {
         Invoke-Py "import config;print('DATA_DIR :',config.DATA_DIR);print('MODEL_DIR:',config.MODEL_DIR)"

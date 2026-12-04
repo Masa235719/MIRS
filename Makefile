@@ -9,13 +9,15 @@
 PYTHON ?= python
 
 .PHONY: run clean clean-profiles clean-all show-profiles help \
-        bootstrap deploy freeze paths migrate prefetch serve ros2
+        bootstrap deploy freeze paths migrate prefetch serve ros2 robot robot-check
 
 help:
 	@echo "[dev]  (Windows: .\\run.ps1 <target>)"
 	@echo "  run            通常起動（カメラ映像＋HUD）"
 	@echo "  serve          評価サーバー起動 http://localhost:8000/ (PORT, STRESS_TOKEN)"
 	@echo "  ros2           ROS2ノード起動 (ROS_MODE=both で映像表示あり)"
+	@echo "  robot          ロボット側ノード: 画像をサーバーへ投げる (STRESS_URL, IMAGE_TOPIC, STRESS_TOKEN)"
+	@echo "  robot-check    サーバー疎通確認 (STRESS_URL)"
 	@echo "  paths          出力先・モデル置き場を表示"
 	@echo "  show-profiles  保存済みプロファイルを表示"
 	@echo "  clean          セッション出力（CSV・グラフ）を削除"
@@ -41,6 +43,17 @@ serve:
 ROS_MODE ?= ros2
 ros2:
 	$(PYTHON) peroson_detect.py --output-mode $(ROS_MODE)
+
+# ロボット側: 画像トピックをサーバーへ投げて /stress/* を publish（要 source /opt/ros/jazzy/setup.bash）
+# 例: make robot STRESS_URL=http://100.x.y.z:8000/ STRESS_TOKEN=secret IMAGE_TOPIC=/camera/image_raw
+STRESS_URL ?= auto
+IMAGE_TOPIC ?= /image_raw
+robot:
+	$(PYTHON) stress_robot_node.py --ros-args -p url:=$(STRESS_URL) -p image_topic:=$(IMAGE_TOPIC)
+
+# サーバー疎通確認（Webカメラ1枚ずつ送って score を表示。Ctrl+C で終了）
+robot-check:
+	$(PYTHON) stress_client.py $(STRESS_URL)
 
 # 出力先・モデル置き場を表示（リポジトリ外にあることの確認用）
 paths:
