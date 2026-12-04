@@ -14,6 +14,7 @@
 import json
 import os
 import queue
+import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -24,6 +25,7 @@ import numpy as np
 import config
 import peroson_detect
 from stress_alert import SustainedAlert
+from stress_client import DISCOVERY_PORT
 
 TOKEN = os.environ.get("STRESS_TOKEN")  # 未設定なら認証なし（LAN内限定で使うこと）
 frames = queue.Queue(maxsize=1)
@@ -33,6 +35,18 @@ ready = threading.Event()    # モデル読み込み完了（main() が最初に
 result = {}
 alert = SustainedAlert(config.ALERT_THRESHOLD, config.ALERT_HOLD_SEC, config.ALERT_STALE_SEC, config.ALERT_MODE)
 TEST_PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stress_test.html")
+
+
+def beacon(port):
+    """2秒ごとに UDP ブロードキャストで居場所を知らせる（ロボットが自動接続するため）。"""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+    while True:
+        try:
+            s.sendto(f"stress-server {port}".encode(), ("255.255.255.255", DISCOVERY_PORT))
+        except OSError:
+            pass  # ネットワーク未接続の間は黙って再試行
+        time.sleep(2)
 
 
 class QueueCap:
@@ -114,7 +128,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    srv = ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT", 8000))), Handler)
+    port = int(os.environ.get("PORT", 8000))
+    srv = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+    threading.Thread(target=beacon, args=(port,), daemon=True).start()
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     # mediapipe 等はメインスレッドで回す
     peroson_detect.main(on_sample=on_sample, should_stop=should_stop, show_video=False, cap=QueueCap())
